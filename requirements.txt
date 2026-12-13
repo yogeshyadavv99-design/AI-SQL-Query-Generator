@@ -1,5 +1,4 @@
 streamlit
-openai
+ollama
 pandas
-python-dotenv
 sqlglot
