@@ -16,26 +16,112 @@ from query_history import (
 )
 
 
-# ---------------------------------------
+# ==========================================
 # PAGE CONFIGURATION
-# ---------------------------------------
+# ==========================================
 
 st.set_page_config(
     page_title="AI SQL Query Generator",
     page_icon="🤖",
-    layout="wide"
+    layout="wide",
+    initial_sidebar_state="expanded"
 )
 
 
-# ---------------------------------------
-# INITIALIZATION
-# ---------------------------------------
+# ==========================================
+# CUSTOM CSS
+# ==========================================
+
+st.markdown("""
+<style>
+
+.main {
+    padding-top: 1.5rem;
+}
+
+.block-container {
+    padding-top: 2rem;
+    padding-bottom: 3rem;
+    max-width: 1400px;
+}
+
+.hero {
+    padding: 30px;
+    border-radius: 16px;
+    background: linear-gradient(120deg, #172554, #1e3a8a, #312e81);
+    color: white;
+    margin-bottom: 25px;
+}
+
+.hero h1 {
+    color: white;
+    font-size: 36px;
+    margin-bottom: 8px;
+}
+
+.hero p {
+    color: #dbeafe;
+    font-size: 16px;
+}
+
+.metric-card {
+    background: #202b3c;
+    padding: 20px;
+    border-radius: 12px;
+    border: 1px solid #334155;
+    min-height: 110px;
+}
+
+.metric-label {
+    color: #cbd5e1;
+    font-size: 14px;
+}
+
+.metric-value {
+    color: white;
+    font-size: 28px;
+    font-weight: bold;
+    margin-top: 8px;
+}
+
+.section-heading {
+    font-size: 23px;
+    font-weight: 650;
+    margin-top: 15px;
+    margin-bottom: 15px;
+}
+
+.stButton > button {
+    border-radius: 8px;
+    font-weight: 600;
+    min-height: 42px;
+}
+
+.stTextArea textarea {
+    border-radius: 10px;
+}
+
+div[data-testid="stExpander"] {
+    border-radius: 10px;
+}
+
+footer {
+    visibility: hidden;
+}
+
+</style>
+""", unsafe_allow_html=True)
+
+
+# ==========================================
+# SESSION STATE
+# ==========================================
 
 initialize_history()
 
 defaults = {
-    "generated_sql": "",
     "question_input": "",
+    "generated_sql": "",
     "sql_editor": "",
     "query_id": None,
     "query_results": None,
@@ -49,37 +135,53 @@ for key, value in defaults.items():
         st.session_state[key] = value
 
 
-# ---------------------------------------
-# HEADER
-# ---------------------------------------
+# ==========================================
+# HELPER FUNCTIONS
+# ==========================================
 
-st.title("🤖 AI SQL Query Generator")
+def clear_results():
 
-st.write(
-    "Convert natural language questions into SQL "
-    "queries using Artificial Intelligence."
-)
-
-st.divider()
+    st.session_state.query_results = None
+    st.session_state.query_message = ""
+    st.session_state.sql_explanation = ""
 
 
-# ---------------------------------------
+def load_previous_query(item):
+
+    st.session_state.question_input = item["question"]
+    st.session_state.generated_sql = item["sql_query"]
+    st.session_state.sql_editor = item["sql_query"]
+    st.session_state.query_id = item["id"]
+
+    clear_results()
+
+
+# ==========================================
 # SIDEBAR
-# ---------------------------------------
+# ==========================================
 
 with st.sidebar:
 
-    st.header("⚙️ Project Information")
+    st.title("🤖 AI SQL Generator")
 
-    st.write("**AI Model:** Qwen 2.5 Coder 3B")
-    st.write("**AI Framework:** Ollama")
-    st.write("**Database:** SQLite")
-    st.write("**Interface:** Streamlit")
-    st.write("**Language:** Python")
+    st.caption("Local AI-powered SQL assistant")
 
     st.divider()
 
-    st.subheader("📚 Database Schema")
+    st.subheader("⚙️ Technology Stack")
+
+    st.markdown("""
+    - **AI Model:** Qwen 2.5 Coder 3B
+    - **AI Framework:** Ollama
+    - **Database:** SQLite
+    - **Frontend:** Streamlit
+    - **Language:** Python
+    - **Visualization:** Matplotlib
+    """)
+
+    st.divider()
+
+    st.subheader("🗄️ Database Schema")
 
     try:
 
@@ -89,104 +191,177 @@ with st.sidebar:
 
     except Exception as error:
 
-        st.error(str(error))
+        st.error(f"Unable to load schema: {error}")
+
+    st.divider()
+
+    st.caption("AI SQL Query Generator | 2026")
 
 
-# ---------------------------------------
-# QUERY HISTORY
-# ---------------------------------------
+# ==========================================
+# HEADER
+# ==========================================
 
-st.header("🕘 Query History")
+st.markdown("""
+<div class="hero">
+
+    <h1>🤖 AI SQL Query Generator</h1>
+
+    <p>
+        Transform natural language into SQL queries.
+        Generate, understand, execute and visualize
+        your database queries using local AI.
+    </p>
+
+</div>
+""", unsafe_allow_html=True)
+
+
+# ==========================================
+# DASHBOARD METRICS
+# ==========================================
 
 history = get_query_history()
 
-if not history:
+total_queries = len(history)
 
-    st.info("No previous queries found.")
+successful_queries = sum(
+    1 for item in history
+    if item["status"] == "Executed Successfully"
+)
 
-else:
+failed_queries = sum(
+    1 for item in history
+    if item["status"] == "Execution Failed"
+)
 
-    st.write(f"Total saved queries: {len(history)}")
+col1, col2, col3 = st.columns(3)
 
-    for item in history:
+with col1:
 
-        with st.expander(
-            f"📝 {item['question']} | {item['created_at']}"
-        ):
+    st.markdown(f"""
+    <div class="metric-card">
+        <div class="metric-label">Total Queries</div>
+        <div class="metric-value">{total_queries}</div>
+    </div>
+    """, unsafe_allow_html=True)
 
-            st.write("**Generated SQL:**")
+with col2:
 
-            st.code(item["sql_query"], language="sql")
+    st.markdown(f"""
+    <div class="metric-card">
+        <div class="metric-label">Successful Executions</div>
+        <div class="metric-value">{successful_queries}</div>
+    </div>
+    """, unsafe_allow_html=True)
 
-            st.write(f"**Status:** {item['status']}")
+with col3:
 
-            col1, col2 = st.columns(2)
-
-            with col1:
-
-                if st.button(
-                    "Reuse Query",
-                    key=f"reuse_{item['id']}"
-                ):
-
-                    st.session_state.question_input = item["question"]
-                    st.session_state.generated_sql = item["sql_query"]
-                    st.session_state.sql_editor = item["sql_query"]
-                    st.session_state.query_id = item["id"]
-
-                    st.session_state.query_results = None
-                    st.session_state.query_message = ""
-                    st.session_state.sql_explanation = ""
-
-                    st.rerun()
-
-            with col2:
-
-                if st.button(
-                    "Delete",
-                    key=f"delete_{item['id']}"
-                ):
-
-                    delete_query(item["id"])
-
-                    st.rerun()
+    st.markdown(f"""
+    <div class="metric-card">
+        <div class="metric-label">Failed Executions</div>
+        <div class="metric-value">{failed_queries}</div>
+    </div>
+    """, unsafe_allow_html=True)
 
 
 st.divider()
 
 
-# ---------------------------------------
-# QUESTION INPUT
-# ---------------------------------------
+# ==========================================
+# QUERY HISTORY
+# ==========================================
 
-st.subheader("💬 Ask Your Question")
+with st.expander(
+    f"🕘 Query History ({total_queries} saved queries)",
+    expanded=False
+):
+
+    if not history:
+
+        st.info("Your query history is empty.")
+
+    else:
+
+        for item in history:
+
+            with st.expander(
+                f"📝 {item['question']} | {item['created_at']}"
+            ):
+
+                st.markdown("**Generated SQL**")
+
+                st.code(
+                    item["sql_query"],
+                    language="sql"
+                )
+
+                st.write(f"Status: {item['status']}")
+
+                col1, col2 = st.columns(2)
+
+                with col1:
+
+                    if st.button(
+                        "Reuse Query",
+                        key=f"reuse_{item['id']}",
+                        use_container_width=True
+                    ):
+
+                        load_previous_query(item)
+                        st.rerun()
+
+                with col2:
+
+                    if st.button(
+                        "Delete",
+                        key=f"delete_{item['id']}",
+                        use_container_width=True
+                    ):
+
+                        delete_query(item["id"])
+                        st.rerun()
+
+
+st.divider()
+
+
+# ==========================================
+# NATURAL LANGUAGE INPUT
+# ==========================================
+
+st.markdown(
+    '<div class="section-heading">💬 Ask Your Question</div>',
+    unsafe_allow_html=True
+)
+
+st.write(
+    "Describe what you want to retrieve from your database."
+)
 
 st.text_area(
     "Enter your question in English:",
-    placeholder="Example: Show all students from CSE department",
-    height=120,
+    placeholder="Example: Find the average marks of students in each department.",
+    height=110,
     key="question_input"
 )
 
 
-# ---------------------------------------
-# GENERATE SQL
-# ---------------------------------------
-
 if st.button(
     "🚀 Generate SQL",
+    type="primary",
     use_container_width=True
 ):
 
-    question = st.session_state.question_input
+    question = st.session_state.question_input.strip()
 
-    if not question.strip():
+    if not question:
 
         st.warning("Please enter a question.")
 
     else:
 
-        with st.spinner("AI is generating SQL..."):
+        with st.spinner("AI is generating your SQL query..."):
 
             result = generate_sql(question)
 
@@ -198,36 +373,38 @@ if st.button(
 
             st.session_state.generated_sql = result
             st.session_state.sql_editor = result
-
-            st.session_state.query_results = None
-            st.session_state.query_message = ""
-            st.session_state.sql_explanation = ""
-
             st.session_state.query_id = save_query(
                 question,
                 result
             )
 
-            st.success("SQL generated and saved to history!")
+            clear_results()
+
+            st.success("SQL query generated successfully!")
 
 
-# ---------------------------------------
-# DISPLAY GENERATED SQL
-# ---------------------------------------
+# ==========================================
+# GENERATED SQL
+# ==========================================
 
 if st.session_state.generated_sql:
 
     st.divider()
 
-    st.subheader("📝 Generated SQL Query")
-
-    st.text_area(
-        "Review or edit your SQL query:",
-        height=150,
-        key="sql_editor"
+    st.markdown(
+        '<div class="section-heading">📝 Generated SQL Query</div>',
+        unsafe_allow_html=True
     )
 
-    st.session_state.generated_sql = st.session_state.sql_editor
+    st.caption(
+        "Review your generated SQL. You can edit it before execution."
+    )
+
+    st.text_area(
+        "SQL Editor",
+        height=180,
+        key="sql_editor"
+    )
 
     col1, col2 = st.columns(2)
 
@@ -235,6 +412,7 @@ if st.session_state.generated_sql:
 
         execute_button = st.button(
             "▶️ Execute Query",
+            type="primary",
             use_container_width=True
         )
 
@@ -246,20 +424,21 @@ if st.session_state.generated_sql:
         )
 
 
-    # -----------------------------------
-    # EXECUTE QUERY
-    # -----------------------------------
+    # ======================================
+    # EXECUTE SQL
+    # ======================================
 
     if execute_button:
 
-        with st.spinner("Executing SQL query..."):
+        query = st.session_state.sql_editor
 
-            results, message = execute_sql_query(
-                st.session_state.sql_editor
-            )
+        with st.spinner("Executing your query..."):
+
+            results, message = execute_sql_query(query)
 
         st.session_state.query_results = results
         st.session_state.query_message = message
+        st.session_state.sql_explanation = ""
 
         if st.session_state.query_id is not None:
 
@@ -274,10 +453,18 @@ if st.session_state.generated_sql:
                 status
             )
 
+        if results is not None:
 
-    # -----------------------------------
+            st.success(message)
+
+        else:
+
+            st.error(message)
+
+
+    # ======================================
     # EXPLAIN SQL
-    # -----------------------------------
+    # ======================================
 
     if explain_button:
 
@@ -296,30 +483,34 @@ if st.session_state.generated_sql:
             st.session_state.sql_explanation = explanation
 
 
-# ---------------------------------------
+# ==========================================
 # SQL EXPLANATION
-# ---------------------------------------
+# ==========================================
 
 if st.session_state.sql_explanation:
 
     st.divider()
 
-    st.subheader("💡 SQL Query Explanation")
-
     st.markdown(
-        st.session_state.sql_explanation
+        '<div class="section-heading">💡 SQL Query Explanation</div>',
+        unsafe_allow_html=True
     )
 
+    st.markdown(st.session_state.sql_explanation)
 
-# ---------------------------------------
+
+# ==========================================
 # QUERY RESULTS
-# ---------------------------------------
+# ==========================================
 
 if st.session_state.query_message:
 
     st.divider()
 
-    st.subheader("📊 Query Results")
+    st.markdown(
+        '<div class="section-heading">📊 Query Results</div>',
+        unsafe_allow_html=True
+    )
 
     if st.session_state.query_results is not None:
 
@@ -335,9 +526,7 @@ if st.session_state.query_message:
                 hide_index=True
             )
 
-            st.write(
-                f"Total records found: {len(results)}"
-            )
+            st.write(f"**Total records found:** {len(results)}")
 
             # CSV DOWNLOAD
 
@@ -346,15 +535,24 @@ if st.session_state.query_message:
             ).encode("utf-8")
 
             st.download_button(
-                "⬇️ Download CSV",
+                "⬇️ Download Results as CSV",
                 data=csv_data,
-                file_name="query_results.csv",
-                mime="text/csv"
+                file_name="sql_query_results.csv",
+                mime="text/csv",
+                use_container_width=True
             )
 
-            # --------------------------------
+
+            # ==================================
             # DATA VISUALIZATION
-            # --------------------------------
+            # ==================================
+
+            st.divider()
+
+            st.markdown(
+                '<div class="section-heading">📈 Data Visualization</div>',
+                unsafe_allow_html=True
+            )
 
             numeric_columns = results.select_dtypes(
                 include="number"
@@ -364,35 +562,36 @@ if st.session_state.query_message:
                 exclude="number"
             ).columns.tolist()
 
-            st.divider()
-
-            st.subheader("📈 Data Visualization")
-
             if numeric_columns and categorical_columns:
-
-                chart_type = st.selectbox(
-                    "Choose Chart Type",
-                    ["Bar Chart", "Line Chart", "Pie Chart"]
-                )
 
                 col1, col2 = st.columns(2)
 
                 with col1:
 
-                    x_column = st.selectbox(
-                        "Select Category (X-axis)",
-                        categorical_columns
+                    chart_type = st.selectbox(
+                        "Chart Type",
+                        [
+                            "Bar Chart",
+                            "Line Chart",
+                            "Pie Chart"
+                        ]
                     )
 
                 with col2:
 
-                    y_column = st.selectbox(
-                        "Select Numerical Value (Y-axis)",
-                        numeric_columns
+                    x_column = st.selectbox(
+                        "Category Column",
+                        categorical_columns
                     )
 
+                y_column = st.selectbox(
+                    "Numerical Column",
+                    numeric_columns
+                )
+
                 if st.button(
-                    "Generate Chart",
+                    "📊 Generate Visualization",
+                    type="primary",
                     use_container_width=True
                 ):
 
@@ -418,29 +617,38 @@ if st.session_state.query_message:
             else:
 
                 st.info(
-                    "Charts require at least one categorical "
-                    "column and one numerical column. "
-                    "Try a query that returns both."
+                    "Visualization requires at least one "
+                    "categorical column and one numerical column."
                 )
 
         else:
 
-            st.info(
-                "Query executed successfully, but no records were found."
-            )
+            st.info("The query returned no records.")
 
     else:
 
         st.error(st.session_state.query_message)
 
 
-# ---------------------------------------
+# ==========================================
 # FOOTER
-# ---------------------------------------
+# ==========================================
 
 st.divider()
 
-st.caption(
-    "AI SQL Query Generator | Python | Streamlit | "
-    "Ollama | SQLite"
+st.markdown(
+    """
+    <div style="text-align:center; color:gray; padding:15px;">
+
+        <p><b>AI SQL Query Generator</b></p>
+
+        <p>
+            Built with Python | Streamlit | Ollama | SQLite
+        </p>
+
+        <p>Local AI-powered database assistant</p>
+
+    </div>
+    """,
+    unsafe_allow_html=True
 )
