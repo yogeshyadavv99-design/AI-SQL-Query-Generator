@@ -2,4 +2,4 @@ streamlit
 ollama
 pandas
 sqlglot
-matplotlib
+matplotlibstream

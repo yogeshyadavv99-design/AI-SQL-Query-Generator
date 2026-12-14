@@ -4,6 +4,14 @@ from ai_engine import generate_sql
 from query_executor import execute_sql_query
 from database import get_database_schema
 
+from query_history import (
+    initialize_history,
+    save_query,
+    get_query_history,
+    update_query_status,
+    delete_query
+)
+
 
 # ---------------------------------------
 # PAGE CONFIGURATION
@@ -20,28 +28,32 @@ st.set_page_config(
 # SESSION STATE
 # ---------------------------------------
 
-if "generated_sql" not in st.session_state:
-    st.session_state.generated_sql = ""
+initialize_history()
 
-if "query_results" not in st.session_state:
-    st.session_state.query_results = None
+defaults = {
+    "generated_sql": "",
+    "question_input": "",
+    "sql_editor": "",
+    "query_id": None,
+    "query_results": None,
+    "query_message": ""
+}
 
-if "query_message" not in st.session_state:
-    st.session_state.query_message = ""
+for key, value in defaults.items():
 
-if "question" not in st.session_state:
-    st.session_state.question = ""
+    if key not in st.session_state:
+        st.session_state[key] = value
 
 
 # ---------------------------------------
-# APPLICATION HEADER
+# HEADER
 # ---------------------------------------
 
 st.title("🤖 AI SQL Query Generator")
 
 st.write(
-    "Convert natural language questions into SQL queries "
-    "using Artificial Intelligence."
+    "Convert natural language questions into SQL "
+    "queries using Artificial Intelligence."
 )
 
 st.divider()
@@ -56,13 +68,9 @@ with st.sidebar:
     st.header("⚙️ Project Information")
 
     st.write("**AI Model:** Qwen 2.5 Coder 3B")
-
     st.write("**AI Framework:** Ollama")
-
     st.write("**Database:** SQLite")
-
     st.write("**Interface:** Streamlit")
-
     st.write("**Language:** Python")
 
     st.divider()
@@ -77,35 +85,107 @@ with st.sidebar:
 
     except Exception as error:
 
-        st.error(f"Unable to load database schema: {error}")
+        st.error(str(error))
 
 
 # ---------------------------------------
-# NATURAL LANGUAGE INPUT
+# QUERY HISTORY
+# ---------------------------------------
+
+st.header("🕘 Query History")
+
+history = get_query_history()
+
+if not history:
+
+    st.info("No previous queries found.")
+
+else:
+
+    st.write(f"Total saved queries: {len(history)}")
+
+    for item in history:
+
+        with st.expander(
+            f"📝 {item['question']} | {item['created_at']}"
+        ):
+
+            st.write("**Generated SQL:**")
+
+            st.code(item["sql_query"], language="sql")
+
+            st.write(f"**Status:** {item['status']}")
+
+            col1, col2 = st.columns(2)
+
+            with col1:
+
+                if st.button(
+                    "Reuse Query",
+                    key=f"reuse_{item['id']}"
+                ):
+
+                    st.session_state.question_input = item["question"]
+
+                    st.session_state.generated_sql = item["sql_query"]
+
+                    st.session_state.sql_editor = item["sql_query"]
+
+                    st.session_state.query_id = item["id"]
+
+                    st.session_state.query_results = None
+
+                    st.session_state.query_message = ""
+
+                    st.rerun()
+
+            with col2:
+
+                if st.button(
+                    "Delete",
+                    key=f"delete_{item['id']}"
+                ):
+
+                    delete_query(item["id"])
+
+                    st.rerun()
+
+
+st.divider()
+
+
+# ---------------------------------------
+# QUESTION INPUT
 # ---------------------------------------
 
 st.subheader("💬 Ask Your Question")
 
-question = st.text_area(
+st.text_area(
     "Enter your question in English:",
-    value=st.session_state.question,
     placeholder="Example: Show all students from CSE department",
-    height=120
+    height=120,
+    key="question_input"
 )
 
+
 # ---------------------------------------
-# GENERATE SQL BUTTON
+# GENERATE SQL
 # ---------------------------------------
 
-if st.button("🚀 Generate SQL", use_container_width=True):
+if st.button(
+    "🚀 Generate SQL",
+    use_container_width=True
+):
+
+    question = st.session_state.question_input
 
     if not question.strip():
 
-        st.warning("Please enter a question first.")
+        st.warning("Please enter a question.")
 
     else:
 
-        with st.spinner("AI is generating your SQL query..."):
+        with st.spinner("AI is generating SQL..."):
 
             result = generate_sql(question)
 
@@ -113,19 +193,23 @@ if st.button("🚀 Generate SQL", use_container_width=True):
 
             st.error(result)
 
-            st.session_state.generated_sql = ""
-
         else:
 
-            st.session_state.question = question
-
             st.session_state.generated_sql = result
+
+            # Important: Update the SQL editor itself.
+            st.session_state.sql_editor = result
 
             st.session_state.query_results = None
 
             st.session_state.query_message = ""
 
-            st.success("SQL query generated successfully!")
+            st.session_state.query_id = save_query(
+                question,
+                result
+            )
+
+            st.success("SQL generated and saved to history!")
 
 
 # ---------------------------------------
@@ -138,32 +222,50 @@ if st.session_state.generated_sql:
 
     st.subheader("📝 Generated SQL Query")
 
-    st.session_state.generated_sql = st.text_area(
-        "You can review or edit the SQL query before execution:",
-        value=st.session_state.generated_sql,
+    st.text_area(
+        "Review or edit your SQL query:",
         height=150,
         key="sql_editor"
     )
 
+    st.session_state.generated_sql = st.session_state.sql_editor
+
+
     # -----------------------------------
-    # EXECUTE SQL BUTTON
+    # EXECUTE QUERY
     # -----------------------------------
 
-    if st.button("▶️ Execute Query", use_container_width=True):
+    if st.button(
+        "▶️ Execute Query",
+        use_container_width=True
+    ):
 
         with st.spinner("Executing SQL query..."):
 
             results, message = execute_sql_query(
-                st.session_state.generated_sql
+                st.session_state.sql_editor
             )
 
         st.session_state.query_results = results
 
         st.session_state.query_message = message
 
+        if st.session_state.query_id is not None:
+
+            status = (
+                "Executed Successfully"
+                if results is not None
+                else "Execution Failed"
+            )
+
+            update_query_status(
+                st.session_state.query_id,
+                status
+            )
+
 
 # ---------------------------------------
-# DISPLAY QUERY RESULTS
+# DISPLAY RESULTS
 # ---------------------------------------
 
 if st.session_state.query_message:
@@ -187,15 +289,15 @@ if st.session_state.query_message:
             )
 
             st.write(
-                f"**Total records found:** {len(results)}"
+                f"Total records found: {len(results)}"
             )
 
-            # Download results as CSV
-
-            csv_data = results.to_csv(index=False).encode("utf-8")
+            csv_data = results.to_csv(
+                index=False
+            ).encode("utf-8")
 
             st.download_button(
-                label="⬇️ Download Results as CSV",
+                "⬇️ Download CSV",
                 data=csv_data,
                 file_name="query_results.csv",
                 mime="text/csv"
@@ -203,7 +305,7 @@ if st.session_state.query_message:
 
         else:
 
-            st.info("The query executed successfully, but no records were found.")
+            st.info("Query executed successfully, but no records were found.")
 
     else:
 
@@ -217,6 +319,6 @@ if st.session_state.query_message:
 st.divider()
 
 st.caption(
-    "AI SQL Query Generator | Built using Python, "
-    "Streamlit, Ollama, Qwen 2.5 Coder and SQLite"
+    "AI SQL Query Generator | Python | Streamlit | "
+    "Ollama | SQLite"
 )
