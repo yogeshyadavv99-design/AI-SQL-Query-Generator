@@ -1,16 +1,31 @@
-from ai_engine import generate_sql
+import ollama
 
-schema = """
-Table: students
-student_id INTEGER
-name TEXT
-department TEXT
-age INTEGER
-"""
+def generate_sql(question):
 
-question = "Show all students belonging to CSE department"
+    response = ollama.chat(
+        model='qwen2.5-coder:3b',
+        messages=[
+            {
+                'role': 'system',
+                'content': 'You are an expert SQL generator. Convert natural language questions into SQLite SQL queries. Return only the SQL query without explanations or markdown.'
+            },
+            {
+                'role': 'user',
+                'content': question
+            }
+        ]
+    )
 
-sql = generate_sql(question, schema)
+    sql_query = response['message']['content']
 
-print("\nGenerated SQL:")
-print(sql)
+    return sql_query
+
+
+if __name__ == "__main__":
+
+    question = input("Enter your question: ")
+
+    result = generate_sql(question)
+
+    print("\nGenerated SQL Query:")
+    print(result)

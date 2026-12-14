@@ -2,18 +2,21 @@ import sqlite3
 from pathlib import Path
 
 # Database location
-DB_PATH = Path(__file__).with_name("students.db")
+DB_NAME = Path(__file__).resolve().parent / "database.db"
 
 
-# Function to create database
-def create_database():
+def get_connection():
 
-    conn = sqlite3.connect(DB_PATH)
+    connection = sqlite3.connect(DB_NAME)
+    connection.execute("PRAGMA foreign_keys = ON")
 
-    cursor = conn.cursor()
+    return connection
 
-    # Enable foreign keys
-    cursor.execute("PRAGMA foreign_keys = ON")
+
+def initialize_database():
+
+    connection = get_connection()
+    cursor = connection.cursor()
 
     # Create Students table
     cursor.execute("""
@@ -49,91 +52,146 @@ def create_database():
         )
     """)
 
-    # Insert sample students
+    # Insert sample students if table is empty
     cursor.execute("SELECT COUNT(*) FROM students")
 
     if cursor.fetchone()[0] == 0:
 
-        students = [
+        cursor.executemany("""
+            INSERT INTO students
+            (student_id, name, department, age)
+            VALUES (?, ?, ?, ?)
+        """, [
             (1, "Rahul", "CSE", 21),
             (2, "Aman", "ECE", 22),
             (3, "Priya", "CSE", 20),
             (4, "Neha", "IT", 21),
             (5, "Arjun", "CSE", 23)
-        ]
+        ])
 
-        cursor.executemany(
-            "INSERT INTO students VALUES (?, ?, ?, ?)",
-            students
-        )
-
-    # Insert sample courses
+    # Insert sample courses if table is empty
     cursor.execute("SELECT COUNT(*) FROM courses")
 
     if cursor.fetchone()[0] == 0:
 
-        courses = [
+        cursor.executemany("""
+            INSERT INTO courses
+            (course_id, course_name)
+            VALUES (?, ?)
+        """, [
             (101, "Python"),
             (102, "Machine Learning"),
             (103, "Database Management")
-        ]
+        ])
 
-        cursor.executemany(
-            "INSERT INTO courses VALUES (?, ?)",
-            courses
-        )
-
-    # Insert sample enrollments
+    # Insert sample enrollments if table is empty
     cursor.execute("SELECT COUNT(*) FROM enrollments")
 
     if cursor.fetchone()[0] == 0:
 
-        enrollments = [
+        cursor.executemany("""
+            INSERT INTO enrollments
+            (enrollment_id, student_id, course_id, marks)
+            VALUES (?, ?, ?, ?)
+        """, [
             (1, 1, 101, 90),
             (2, 2, 102, 85),
             (3, 3, 101, 95),
             (4, 4, 103, 88),
             (5, 5, 102, 92)
-        ]
+        ])
 
-        cursor.executemany(
-            "INSERT INTO enrollments VALUES (?, ?, ?, ?)",
-            enrollments
-        )
+    connection.commit()
+    connection.close()
 
-    conn.commit()
-    conn.close()
-
-    print("Database created successfully!")
-    print("Students, Courses and Enrollments tables created.")
+    print("Database initialized successfully!")
 
 
-# Function to display database tables
-def display_tables():
+def get_database_schema():
 
-    conn = sqlite3.connect(DB_PATH)
+    connection = get_connection()
+    cursor = connection.cursor()
 
-    cursor = conn.cursor()
+    schema = ""
 
-    tables = ["students", "courses", "enrollments"]
+    cursor.execute("""
+        SELECT name
+        FROM sqlite_master
+        WHERE type = 'table'
+        AND name NOT LIKE 'sqlite_%'
+    """)
+
+    tables = cursor.fetchall()
+
+    if not tables:
+
+        connection.close()
+        return "No tables found in the database."
 
     for table in tables:
 
-        print(f"\n--- {table.upper()} TABLE ---")
+        table_name = table[0]
 
-        cursor.execute(f"SELECT * FROM {table}")
+        schema += f"\nTABLE: {table_name}\n"
 
-        rows = cursor.fetchall()
+        cursor.execute(
+            f"PRAGMA table_info('{table_name}')"
+        )
 
-        for row in rows:
-            print(row)
+        columns = cursor.fetchall()
 
-    conn.close()
+        for column in columns:
+
+            column_name = column[1]
+            data_type = column[2]
+            primary_key = column[5]
+
+            schema += f"- {column_name} ({data_type})"
+
+            if primary_key:
+                schema += " PRIMARY KEY"
+
+            schema += "\n"
+
+        cursor.execute(
+            f"PRAGMA foreign_key_list('{table_name}')"
+        )
+
+        foreign_keys = cursor.fetchall()
+
+        for fk in cursor.fetchall() if False else []:
+            pass
+
+        for fk in foreign_keys:
+
+            schema += (
+                f"FOREIGN KEY: {fk[3]} "
+                f"REFERENCES {fk[2]}({fk[4]})\n"
+            )
+
+    connection.close()
+
+    return schema
 
 
-# Run the program
-if __name__ == "__main__":
+def execute_query(query):
 
-    create_database()
+    connection = get_connection()
 
-    display_tables()
+    try:
+
+        cursor = connection.cursor()
+        cursor.execute(query)
+
+        results = cursor.fetchall()
+
+        columns = [
+            description[0]
+            for description in cursor.description
+        ] if cursor.description else []
+
+        return columns, results
+
+    finally:
+
+        connection.close()
