@@ -1,9 +1,11 @@
 import streamlit as st
+import matplotlib.pyplot as plt
 
 from ai_engine import generate_sql
 from query_executor import execute_sql_query
 from database import get_database_schema
 from sql_explainer import explain_sql
+from data_visualizer import create_chart
 
 from query_history import (
     initialize_history,
@@ -128,17 +130,12 @@ else:
                 ):
 
                     st.session_state.question_input = item["question"]
-
                     st.session_state.generated_sql = item["sql_query"]
-
                     st.session_state.sql_editor = item["sql_query"]
-
                     st.session_state.query_id = item["id"]
 
                     st.session_state.query_results = None
-
                     st.session_state.query_message = ""
-
                     st.session_state.sql_explanation = ""
 
                     st.rerun()
@@ -200,13 +197,10 @@ if st.button(
         else:
 
             st.session_state.generated_sql = result
-
             st.session_state.sql_editor = result
 
             st.session_state.query_results = None
-
             st.session_state.query_message = ""
-
             st.session_state.sql_explanation = ""
 
             st.session_state.query_id = save_query(
@@ -234,11 +228,6 @@ if st.session_state.generated_sql:
     )
 
     st.session_state.generated_sql = st.session_state.sql_editor
-
-
-    # -----------------------------------
-    # ACTION BUTTONS
-    # -----------------------------------
 
     col1, col2 = st.columns(2)
 
@@ -270,7 +259,6 @@ if st.session_state.generated_sql:
             )
 
         st.session_state.query_results = results
-
         st.session_state.query_message = message
 
         if st.session_state.query_id is not None:
@@ -309,7 +297,7 @@ if st.session_state.generated_sql:
 
 
 # ---------------------------------------
-# DISPLAY SQL EXPLANATION
+# SQL EXPLANATION
 # ---------------------------------------
 
 if st.session_state.sql_explanation:
@@ -324,7 +312,7 @@ if st.session_state.sql_explanation:
 
 
 # ---------------------------------------
-# DISPLAY QUERY RESULTS
+# QUERY RESULTS
 # ---------------------------------------
 
 if st.session_state.query_message:
@@ -335,9 +323,9 @@ if st.session_state.query_message:
 
     if st.session_state.query_results is not None:
 
-        st.success(st.session_state.query_message)
-
         results = st.session_state.query_results
+
+        st.success(st.session_state.query_message)
 
         if not results.empty:
 
@@ -351,6 +339,8 @@ if st.session_state.query_message:
                 f"Total records found: {len(results)}"
             )
 
+            # CSV DOWNLOAD
+
             csv_data = results.to_csv(
                 index=False
             ).encode("utf-8")
@@ -361,6 +351,77 @@ if st.session_state.query_message:
                 file_name="query_results.csv",
                 mime="text/csv"
             )
+
+            # --------------------------------
+            # DATA VISUALIZATION
+            # --------------------------------
+
+            numeric_columns = results.select_dtypes(
+                include="number"
+            ).columns.tolist()
+
+            categorical_columns = results.select_dtypes(
+                exclude="number"
+            ).columns.tolist()
+
+            st.divider()
+
+            st.subheader("📈 Data Visualization")
+
+            if numeric_columns and categorical_columns:
+
+                chart_type = st.selectbox(
+                    "Choose Chart Type",
+                    ["Bar Chart", "Line Chart", "Pie Chart"]
+                )
+
+                col1, col2 = st.columns(2)
+
+                with col1:
+
+                    x_column = st.selectbox(
+                        "Select Category (X-axis)",
+                        categorical_columns
+                    )
+
+                with col2:
+
+                    y_column = st.selectbox(
+                        "Select Numerical Value (Y-axis)",
+                        numeric_columns
+                    )
+
+                if st.button(
+                    "Generate Chart",
+                    use_container_width=True
+                ):
+
+                    chart, message = create_chart(
+                        results,
+                        chart_type,
+                        x_column,
+                        y_column
+                    )
+
+                    if chart is not None:
+
+                        st.success(message)
+
+                        st.pyplot(chart)
+
+                        plt.close(chart)
+
+                    else:
+
+                        st.warning(message)
+
+            else:
+
+                st.info(
+                    "Charts require at least one categorical "
+                    "column and one numerical column. "
+                    "Try a query that returns both."
+                )
 
         else:
 
