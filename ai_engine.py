@@ -5,53 +5,56 @@ from database import get_database_schema
 
 
 MODEL_NAME = "qwen2.5-coder:3b"
+OLLAMA_TIMEOUT = 60
 
 
 def generate_sql(question):
 
-    # Retrieve actual database schema
-    schema = get_database_schema()
+    # Step 1: Validate user input
+    if not question or not question.strip():
+        return None, "Please enter a question."
 
-    if not schema or "No tables found" in schema:
-        return "ERROR: Database schema is unavailable."
-
-    # System instructions for AI
-    system_prompt = f"""
-You are an expert SQLite SQL query generator.
-
-Your task is to convert natural language questions into valid SQLite SQL queries.
-
-DATABASE SCHEMA:
-
-{schema}
-
-STRICT RULES:
-
-1. Generate SQL only.
-2. Use only tables and columns present in the schema.
-3. Use correct JOIN conditions.
-4. Use SQLite-compatible SQL syntax.
-5. Never generate INSERT, UPDATE, DELETE, DROP, ALTER, CREATE or other data-modifying statements.
-6. Only generate SELECT or WITH queries.
-7. Do not include markdown formatting.
-8. Do not explain the query.
-9. Do not invent table or column names.
-
-Return only the SQL query.
-"""
+    connection = ollama.Client(
+        host="http://localhost:11434",
+        timeout=OLLAMA_TIMEOUT
+    )
 
     try:
 
-        response = ollama.chat(
+        # Step 2: Check Ollama connection
+        connection.list()
+
+        # Step 3: Get database schema
+        schema = get_database_schema()
+
+        # Step 4: Prepare AI prompt
+        prompt = f"""
+You are an expert SQLite SQL query generator.
+
+DATABASE SCHEMA:
+{schema}
+
+USER QUESTION:
+{question}
+
+RULES:
+1. Generate only valid SQLite SELECT queries.
+2. You may use JOIN, GROUP BY, ORDER BY and aggregate functions.
+3. Never generate INSERT, UPDATE, DELETE or DROP.
+4. Use only tables and columns present in the schema.
+5. Return only the SQL query.
+6. Do not include explanations or markdown.
+
+SQL QUERY:
+"""
+
+        # Step 5: Generate SQL using Ollama
+        response = connection.chat(
             model=MODEL_NAME,
             messages=[
                 {
-                    "role": "system",
-                    "content": system_prompt
-                },
-                {
                     "role": "user",
-                    "content": question
+                    "content": prompt
                 }
             ],
             options={
@@ -61,22 +64,52 @@ Return only the SQL query.
 
         sql_query = response["message"]["content"].strip()
 
-        # Remove markdown formatting if generated
+        # Step 6: Remove markdown formatting
         sql_query = re.sub(
-            r"^```(?:sql)?\s*",
+            r"```(?:sql)?",
             "",
             sql_query,
             flags=re.IGNORECASE
-        )
+        ).replace("```", "").strip()
 
-        sql_query = re.sub(
-            r"\s*```$",
-            "",
-            sql_query
-        )
+        # Step 7: Check empty response
+        if not sql_query:
+            return None, "AI returned an empty SQL response."
 
-        return sql_query.strip()
+        # Step 8: Return generated SQL
+        return sql_query, "SQL generated successfully."
+
+    except ConnectionError:
+        return None, "Unable to connect to Ollama. Please check whether Ollama is running."
 
     except Exception as error:
 
-        return f"ERROR: {str(error)}"
+        error_message = str(error).lower()
+
+        if "connection refused" in error_message:
+            return None, "Ollama server is not running. Please start Ollama."
+
+        if "not found" in error_message or "model" in error_message:
+            return None, f"Model '{MODEL_NAME}' is unavailable. Please check your Ollama models."
+
+        if "timeout" in error_message:
+            return None, "Ollama request timed out. Please try again."
+
+        return None, f"AI generation error: {str(error)}"
+
+
+if __name__ == "__main__":
+
+    print("\n========== AI SQL GENERATION TEST ==========\n")
+
+    question = input("Enter your question: ")
+
+    sql_query, message = generate_sql(question)
+
+    print("\nStatus:", message)
+
+    if sql_query:
+        print("\nGenerated SQL:")
+        print(sql_query)
+
+    print("\n========== TESTING COMPLETE ==========\n")

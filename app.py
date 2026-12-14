@@ -363,24 +363,24 @@ if st.button(
 
         with st.spinner("AI is generating your SQL query..."):
 
-            result = generate_sql(question)
+            sql_query, generation_message = generate_sql(question)
 
-        if result.startswith("ERROR:"):
+        if sql_query is None:
 
-            st.error(result)
+            st.error(generation_message)
 
         else:
 
-            st.session_state.generated_sql = result
-            st.session_state.sql_editor = result
+            st.session_state.generated_sql = sql_query
+            st.session_state.sql_editor = sql_query
             st.session_state.query_id = save_query(
                 question,
-                result
+                sql_query
             )
 
             clear_results()
 
-            st.success("SQL query generated successfully!")
+            st.success(generation_message)
 
 
 # ==========================================

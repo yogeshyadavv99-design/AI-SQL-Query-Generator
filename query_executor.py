@@ -1,4 +1,5 @@
 import sqlite3
+import time
 import pandas as pd
 
 from pathlib import Path
@@ -6,6 +7,9 @@ from sql_validator import validate_sql
 
 
 DB_NAME = Path(__file__).resolve().parent / "database.db"
+
+QUERY_TIMEOUT_SECONDS = 10
+PROGRESS_CHECK_INTERVAL = 1000
 
 
 def execute_sql_query(query):
@@ -29,10 +33,18 @@ def execute_sql_query(query):
             timeout=5
         )
 
-        # Step 3: Enforce SQLite read-only mode
+        # Step 3: Enforce read-only execution
         connection.execute("PRAGMA query_only = ON")
 
-        # Step 4: Execute SQL and return DataFrame
+        # Step 4: Set a real query execution deadline
+        deadline = time.monotonic() + QUERY_TIMEOUT_SECONDS
+
+        connection.set_progress_handler(
+            lambda: 1 if time.monotonic() >= deadline else 0,
+            PROGRESS_CHECK_INTERVAL
+        )
+
+        # Step 5: Execute SQL
         dataframe = pd.read_sql_query(
             query,
             connection
@@ -40,15 +52,25 @@ def execute_sql_query(query):
 
         return dataframe, "Query executed successfully."
 
-    except Exception as error:
+    except sqlite3.OperationalError as error:
+
+        if "interrupted" in str(error).lower():
+            return None, f"Query execution timed out (limit: {QUERY_TIMEOUT_SECONDS} seconds)."
 
         return None, f"Database execution error: {str(error)}"
 
+    except Exception as error:
+        return None, f"Unexpected execution error: {str(error)}"
+
     finally:
 
-        if connection:
+        if connection is not None:
             connection.close()
 
+
+# ==========================================
+# TESTING
+# ==========================================
 
 if __name__ == "__main__":
 
@@ -64,11 +86,15 @@ if __name__ == "__main__":
         JOIN enrollments e
         ON s.student_id = e.student_id
         WHERE e.marks > 85
-        """
+        """,
+
+        "DELETE FROM students",
+
+        "SELECT * FROM nonexistent_table"
 
     ]
 
-    print("\n========== DATABASE QUERY EXECUTION ==========\n")
+    print("\n========== SECURE DATABASE EXECUTION ==========\n")
 
     for query in test_queries:
 
@@ -80,10 +106,9 @@ if __name__ == "__main__":
         print("\nStatus:", message)
 
         if result is not None:
-
             print("\nQuery Results:")
             print(result.to_string(index=False))
 
         print("\n" + "=" * 60)
 
-    print("\n========== EXECUTION COMPLETE ==========\n")
+    print("\n========== TESTING COMPLETE ==========\n")

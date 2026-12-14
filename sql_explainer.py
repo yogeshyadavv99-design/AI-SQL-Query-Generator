@@ -1,13 +1,17 @@
 import ollama
 
+
 MODEL_NAME = "qwen2.5-coder:3b"
+OLLAMA_TIMEOUT = 60
 
 
 def explain_sql(query):
 
+    # Step 1: Validate SQL input
     if not query or not query.strip():
         return "ERROR: SQL query is empty."
 
+    # Step 2: Prepare explanation instructions
     system_prompt = """
 You are an expert SQL teacher.
 
@@ -38,7 +42,17 @@ Rules:
 
     try:
 
-        response = ollama.chat(
+        # Step 3: Connect to Ollama
+        connection = ollama.Client(
+            host="http://localhost:11434",
+            timeout=OLLAMA_TIMEOUT
+        )
+
+        # Step 4: Check Ollama connection
+        connection.list()
+
+        # Step 5: Generate explanation
+        response = connection.chat(
             model=MODEL_NAME,
             messages=[
                 {
@@ -55,14 +69,38 @@ Rules:
             }
         )
 
+        # Step 6: Extract explanation
         explanation = response["message"]["content"].strip()
+
+        # Step 7: Check empty response
+        if not explanation:
+            return "ERROR: AI returned an empty explanation."
 
         return explanation
 
+    except ConnectionError:
+
+        return "ERROR: Unable to connect to Ollama. Please check whether Ollama is running."
+
     except Exception as error:
 
-        return f"ERROR: {str(error)}"
+        error_message = str(error).lower()
 
+        if "connection refused" in error_message:
+            return "ERROR: Ollama server is not running. Please start Ollama."
+
+        if "not found" in error_message or "model" in error_message:
+            return f"ERROR: Model '{MODEL_NAME}' is unavailable. Please check your Ollama models."
+
+        if "timeout" in error_message:
+            return "ERROR: Ollama request timed out. Please try again."
+
+        return f"ERROR: SQL explanation failed: {str(error)}"
+
+
+# ==========================================
+# TESTING
+# ==========================================
 
 if __name__ == "__main__":
 
@@ -76,10 +114,10 @@ if __name__ == "__main__":
     WHERE c.course_name = 'Machine Learning';
     """
 
-    print("\n========== SQL EXPLANATION ==========\n")
+    print("\n========== SQL EXPLANATION TEST ==========\n")
 
     result = explain_sql(test_query)
 
     print(result)
 
-    print("\n========== EXPLANATION COMPLETE ==========\n")
+    print("\n========== EXPLANATION TEST COMPLETE ==========\n")

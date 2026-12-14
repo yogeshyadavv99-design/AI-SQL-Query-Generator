@@ -1,16 +1,18 @@
 from ai_engine import generate_sql
 
-
 print("\n========== AI SQL GENERATOR ==========\n")
 
 question = input("Enter your question: ")
 
 print("\nGenerating SQL using database schema...\n")
 
-result = generate_sql(question)
+sql_query, message = generate_sql(question)
 
-print("========== GENERATED SQL ==========\n")
+print("========== GENERATION STATUS ==========\n")
+print(message)
 
-print(result)
+if sql_query:
+    print("\n========== GENERATED SQL ==========\n")
+    print(sql_query)
 
 print("\n========== GENERATION COMPLETE ==========\n")
