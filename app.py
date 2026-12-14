@@ -3,6 +3,7 @@ import streamlit as st
 from ai_engine import generate_sql
 from query_executor import execute_sql_query
 from database import get_database_schema
+from sql_explainer import explain_sql
 
 from query_history import (
     initialize_history,
@@ -25,7 +26,7 @@ st.set_page_config(
 
 
 # ---------------------------------------
-# SESSION STATE
+# INITIALIZATION
 # ---------------------------------------
 
 initialize_history()
@@ -36,7 +37,8 @@ defaults = {
     "sql_editor": "",
     "query_id": None,
     "query_results": None,
-    "query_message": ""
+    "query_message": "",
+    "sql_explanation": ""
 }
 
 for key, value in defaults.items():
@@ -137,6 +139,8 @@ else:
 
                     st.session_state.query_message = ""
 
+                    st.session_state.sql_explanation = ""
+
                     st.rerun()
 
             with col2:
@@ -197,12 +201,13 @@ if st.button(
 
             st.session_state.generated_sql = result
 
-            # Important: Update the SQL editor itself.
             st.session_state.sql_editor = result
 
             st.session_state.query_results = None
 
             st.session_state.query_message = ""
+
+            st.session_state.sql_explanation = ""
 
             st.session_state.query_id = save_query(
                 question,
@@ -232,13 +237,31 @@ if st.session_state.generated_sql:
 
 
     # -----------------------------------
+    # ACTION BUTTONS
+    # -----------------------------------
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+
+        execute_button = st.button(
+            "▶️ Execute Query",
+            use_container_width=True
+        )
+
+    with col2:
+
+        explain_button = st.button(
+            "💡 Explain SQL",
+            use_container_width=True
+        )
+
+
+    # -----------------------------------
     # EXECUTE QUERY
     # -----------------------------------
 
-    if st.button(
-        "▶️ Execute Query",
-        use_container_width=True
-    ):
+    if execute_button:
 
         with st.spinner("Executing SQL query..."):
 
@@ -264,8 +287,44 @@ if st.session_state.generated_sql:
             )
 
 
+    # -----------------------------------
+    # EXPLAIN SQL
+    # -----------------------------------
+
+    if explain_button:
+
+        with st.spinner("AI is explaining your SQL query..."):
+
+            explanation = explain_sql(
+                st.session_state.sql_editor
+            )
+
+        if explanation.startswith("ERROR:"):
+
+            st.error(explanation)
+
+        else:
+
+            st.session_state.sql_explanation = explanation
+
+
 # ---------------------------------------
-# DISPLAY RESULTS
+# DISPLAY SQL EXPLANATION
+# ---------------------------------------
+
+if st.session_state.sql_explanation:
+
+    st.divider()
+
+    st.subheader("💡 SQL Query Explanation")
+
+    st.markdown(
+        st.session_state.sql_explanation
+    )
+
+
+# ---------------------------------------
+# DISPLAY QUERY RESULTS
 # ---------------------------------------
 
 if st.session_state.query_message:
@@ -305,7 +364,9 @@ if st.session_state.query_message:
 
         else:
 
-            st.info("Query executed successfully, but no records were found.")
+            st.info(
+                "Query executed successfully, but no records were found."
+            )
 
     else:
 
